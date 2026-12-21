@@ -1,0 +1,19 @@
+{
+  "name": "HDFilmCehennemi",
+  "version": "1.0.0",
+  "description": "Sinefil ile kullanıcının cihazından doğrudan kaynak araması yapan bağımsız film ve dizi sağlayıcısı.",
+  "author": "enXov / Batuhan4 (Sinefil uyarlaması)",
+  "scrapers": [
+    {
+      "id": "hdfilmcehennemi",
+      "name": "HDFilmCehennemi",
+      "description": "HDFilmCehennemi.is üzerinden yerel bağlantıyla Türkçe dublajlı ve altyazılı film ve dizi kaynakları.",
+      "version": "1.0.0",
+      "filename": "providers/hdfilmcehennemi.js",
+      "supportedTypes": ["movie", "tv"],
+      "contentLanguage": ["tr"],
+      "formats": ["m3u8", "mp4"],
+      "enabled": true
+    }
+  ]
+}
