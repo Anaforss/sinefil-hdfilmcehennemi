@@ -49,6 +49,12 @@ function normalizeTitle(value) {
         .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+// Search cards may combine the localized and original titles in a single heading.
+function matchesTitle(title, names) {
+    const candidates = [title, ...title.split(/\s+[-–—]\s+/u)];
+    return candidates.some(candidate => names.includes(normalizeTitle(candidate)));
+}
+
 async function getIdentity(input, kind) {
     const raw = String(input || '').trim().replace(/^tmdb[:/]/i, '');
     if (imdbPattern.test(raw)) return { imdb: raw, names: [], year: null };
@@ -85,7 +91,7 @@ async function findContent(identity, kind) {
         if (!url || !siteHosts.has(url.hostname) || !title) continue;
         const isSeries = type === 'dizi' || url.pathname.startsWith('/dizi/');
         if (isSeries !== (kind === 'tv')) continue;
-        if (identity.names.length && !identity.names.includes(normalizeTitle(title))) continue;
+        if (identity.names.length && !matchesTitle(title, identity.names)) continue;
         if (identity.year && year && Math.abs(identity.year - year) > 1) continue;
         matches.set(url.href, { url: url.href, title });
     }

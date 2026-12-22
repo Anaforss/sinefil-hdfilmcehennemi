@@ -14,6 +14,8 @@ Sayısal TMDB kimlikleri için Sinefil'e tanımlanmış TMDB API anahtarı gerek
 
 Film ve dizi eşleştirme, HLS ve altyazı aktarımı temsili verilerle test edildi. Sinefil QuickJS çalışma zamanındaki uyumluluk testi başarılı. Sürüm 1.0.1, Sinefil’in Windows yerel tarayıcı desteğiyle çalışır. Canlı denemede hem film hem dizi için birer HLS manifesti HTTP 200 döndü; Türkçe ve özgün ses parçaları ile altyazılar bulundu. Sinefil oynatıcısında uçtan uca oynatma ayrıca doğrulanmalıdır.
 
+Sürüm 1.0.2, IMDb arama kartlarındaki birleşik Türkçe ve orijinal başlıkları TMDB kimliğiyle eşleştirir.
+
 ## Test
 
 `node --test tests/hdfilmcehennemi.test.js`

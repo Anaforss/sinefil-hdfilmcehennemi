@@ -113,3 +113,21 @@ test('browser player metadata supplies actual HLS and tracks when static extract
     assert.equal(result.subtitles[0].language,'tr');
     assert.equal(f.requests.find(item=>item.url===iframe).options.headers.Referer,f.detail);
 });
+
+test('IMDb result with combined localized and original title matches numeric TMDB identity', async () => {
+    const f = fixture(true);
+    f.dom.get('matching-card')['h4.title'] = [{text: 'Localized Name - Example Movie'}];
+    const results = await f.run('123', 'movie');
+    assert.equal(results.length, 1);
+    assert.equal(results[0].url, stream);
+});
+
+test('combined title does not override mismatched year or partial title', async () => {
+    const f = fixture(true);
+    f.dom.get('matching-card')['h4.title'] = [{text: 'Localized Name - Example Movie Returns'}];
+    assert.equal((await f.run('123', 'movie')).length, 0);
+    f.dom.get('matching-card')['h4.title'] = [{text: 'Localized Name - Example Movie'}];
+    f.dom.get('matching-card')['.year'] = [{text: '2016'}];
+    assert.equal((await f.run('123', 'movie')).length, 0);
+    assert.ok(!f.requests.some(item => item.url === f.detail));
+});
