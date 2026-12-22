@@ -56,7 +56,7 @@ function fixture(movie) {
             const page=pages.get(url);
             if (!page) return {ok:false,status:404,url};
             const status=page.status||200;
-            return {ok:status===200,status,url:page.redirect||url,text:async()=>page.body,json:async()=>JSON.parse(page.body)};
+            return {ok:status===200,status,url:page.redirect||url,text:async()=>page.body,json:async()=>JSON.parse(page.body),browserMedia:page.browserMedia};
         }
     });
     vm.runInContext(source,context);
@@ -102,4 +102,14 @@ test('redirect to unrelated content and non-playlist response are rejected',asyn
     assert.equal((await f.run('123','movie')).length,0);
     f.pages.get(f.detail).redirect=f.detail; f.pages.set(stream,{body:'<html>expired</html>'});
     assert.equal((await f.run('123','movie')).length,0);
+});
+
+test('browser player metadata supplies actual HLS and tracks when static extraction is unavailable',async()=>{
+    const f=fixture(true);
+    f.pages.set(iframe,{body:'<html><body>Player</body></html>',browserMedia:[{url:stream,tracks:[{url:'/browser-caption.vtt',label:'Turkish'}]}]});
+    const [result]=await f.run('123','movie');
+    assert.equal(result.url,stream);
+    assert.equal(result.subtitles[0].url,'https://hdfilmcehennemi.mobi/browser-caption.vtt');
+    assert.equal(result.subtitles[0].language,'tr');
+    assert.equal(f.requests.find(item=>item.url===iframe).options.headers.Referer,f.detail);
 });

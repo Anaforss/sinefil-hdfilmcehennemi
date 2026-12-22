@@ -41,7 +41,7 @@ async function request(url, headers = HTML_HEADERS, allowedHosts = null) {
     if (!finalUrl || (allowedHosts && !allowedHosts.has(finalUrl.hostname))) throw new Error('Unexpected response host');
     const body = await response.text();
     if (isChallenge(body)) throw new Error('Verification required');
-    return { body, url: finalUrl.href };
+    return { body, url: finalUrl.href, browserMedia: Array.isArray(response.browserMedia) ? response.browserMedia : [] };
 }
 
 function normalizeTitle(value) {
@@ -445,30 +445,49 @@ function playbackHeaders(iframe) {
     return {'User-Agent': UA, Referer: iframe.origin + '/', Origin: iframe.origin};
 }
 
-async function resolveIframe(iframeUrl) {
-    const frame = await request(iframeUrl, {...HTML_HEADERS, Referer:SITE+'/'}, embedHosts);
-    const video = extractVideo(frame.body);
-    if (!video) return null;
-    const url = httpsUrl(video.url, frame.url);
-    if (!url) return null;
-    const headers = playbackHeaders(new URL(frame.url));
-    // Native players use the HLS master, including its original and dubbed audio tracks.
-    // For an HLS candidate, confirm it really is a playlist instead of an expired HTML page.
-    // MP4 candidates are handed to the player without downloading their bodies here.
-    const mp4 = /\.mp4(?:$|[?#])/i.test(url.href);
-    let audio = [];
-    if (!mp4) {
-        const manifest = await request(url.href, {...headers, Accept:'application/vnd.apple.mpegurl,*/*'});
-        if (!/^[\s\uFEFF]*#EXTM3U\b/.test(manifest.body)) return null;
-        audio = manifest.body.split(/\r?\n/).filter(line => /^#EXT-X-MEDIA:TYPE=AUDIO\b/.test(line))
-            .map(line => (line.match(/\bLANGUAGE="([^"]+)"/i) || line.match(/\bNAME="([^"]+)"/i) || [])[1] || '');
-    } else if (video.provisional) {
-        const response = await fetch(url.href, {method:'HEAD',headers});
-        if (!response.ok || !/^(video\/mp4|application\/octet-stream)/i.test(response.headers.get('content-type') || '')) return null;
+async function resolveIframe(iframeUrl, pageUrl) {
+    const frame = await request(iframeUrl, {...HTML_HEADERS, Referer:pageUrl}, embedHosts);
+    const decoded = extractVideo(frame.body);
+    const candidates = [];
+    if (decoded && !decoded.provisional) candidates.push(decoded);
+    for (const item of frame.browserMedia) {
+        if (item && typeof item.url === 'string') candidates.push({url:item.url, provisional:false, tracks:item.tracks});
     }
-    return {url:url.href, headers, subtitles:subtitleList(frame.body,frame.url,headers), format:mp4?'mp4':'m3u8', audio};
+    if (decoded && decoded.provisional) candidates.push(decoded);
+    const headers = playbackHeaders(new URL(frame.url));
+    const seen = new Set();
+    for (const video of candidates) {
+        const url = httpsUrl(video.url, frame.url);
+        if (!url || seen.has(url.href)) continue;
+        seen.add(url.href);
+        // Native players use the HLS master, including original and dubbed audio tracks.
+        // Verify an actual HLS playlist; never download an MP4 body during source discovery.
+        const mp4 = /\.mp4(?:$|[?#])/i.test(url.href);
+        let audio = [];
+        try {
+            if (!mp4) {
+                const manifest = await request(url.href, {...headers, Accept:'application/vnd.apple.mpegurl,*/*'});
+                if (!/^[\s\uFEFF]*#EXTM3U\b/.test(manifest.body)) continue;
+                audio = manifest.body.split(/\r?\n/).filter(line => /^#EXT-X-MEDIA:TYPE=AUDIO\b/.test(line))
+                    .map(line => (line.match(/\bLANGUAGE="([^"]+)"/i) || line.match(/\bNAME="([^"]+)"/i) || [])[1] || '');
+            } else if (video.provisional) {
+                const response = await fetch(url.href, {method:'HEAD',headers});
+                if (!response.ok || !/^(video\/mp4|application\/octet-stream)/i.test(response.headers.get('content-type') || '')) continue;
+            }
+            const subtitles = new Map(subtitleList(frame.body,frame.url,headers).map(sub => [sub.url,sub]));
+            for (const track of Array.isArray(video.tracks) ? video.tracks : []) {
+                if (!track) continue;
+                const sub = httpsUrl(track.url,frame.url);
+                if (!sub || subtitles.has(sub.href)) continue;
+                const label = String(track.label || '');
+                const language = String(track.language || SUB_LANG[label.toLowerCase()] || 'und').toLowerCase();
+                subtitles.set(sub.href,{url:sub.href,language,name:label||language,headers});
+            }
+            return {url:url.href,headers,subtitles:[...subtitles.values()],format:mp4?'mp4':'m3u8',audio};
+        } catch { /* try the next player candidate */ }
+    }
+    return null;
 }
-
 async function resolveContent(pageUrl) {
     const page = await request(pageUrl, HTML_HEADERS, siteHosts);
     if (new URL(page.url).pathname.replace(/\/$/,'') !== new URL(pageUrl).pathname.replace(/\/$/,'')) return null;
@@ -497,7 +516,7 @@ async function resolveContent(pageUrl) {
     }
     for (const frame of frames) {
         try {
-            const stream = await resolveIframe(frame);
+            const stream = await resolveIframe(frame, page.url);
             if (stream) return stream;
         } catch { /* try next published player */ }
     }
