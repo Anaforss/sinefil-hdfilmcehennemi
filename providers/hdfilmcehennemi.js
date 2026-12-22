@@ -46,13 +46,20 @@ async function request(url, headers = HTML_HEADERS, allowedHosts = null) {
 
 function normalizeTitle(value) {
     return String(value || '').toLowerCase().replace(/[ıİ]/g, 'i').normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+        .replace(/[\u0300-\u036f]/g, '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
 }
 
 // Search cards may combine the localized and original titles in a single heading.
 function matchesTitle(title, names) {
-    const candidates = [title, ...title.split(/\s+[-–—]\s+/u)];
-    return candidates.some(candidate => names.includes(normalizeTitle(candidate)));
+    const parts = title.split(/\s+[-–—]\s+/u);
+    const candidates = [title, ...parts];
+    for (let index = 1; index < parts.length; index++) {
+        candidates.push(parts.slice(0, index).join(' '), parts.slice(index).join(' '));
+    }
+    return candidates.some(candidate => {
+        const normalized = normalizeTitle(candidate);
+        return normalized && names.includes(normalized);
+    });
 }
 
 async function getIdentity(input, kind) {
@@ -501,8 +508,10 @@ async function resolveContent(pageUrl) {
     const frames = new Set();
     $('iframe').each((i,item) => {
         const frame = $(item);
-        const url = httpsUrl(frame.attr('src') || frame.attr('data-src'), page.url);
-        if (url && embedHosts.has(url.hostname)) frames.add(url.href);
+        for (const attribute of ['data-src', 'src']) {
+            const url = httpsUrl(frame.attr(attribute), page.url);
+            if (url && embedHosts.has(url.hostname)) frames.add(url.href);
+        }
     });
     // The upstream site publishes alternative player IDs next to the main iframe.
     for (const primary of [...frames]) {

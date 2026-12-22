@@ -16,6 +16,8 @@ Film ve dizi eşleştirme, HLS ve altyazı aktarımı temsili verilerle test edi
 
 Sürüm 1.0.2, IMDb arama kartlarındaki birleşik Türkçe ve orijinal başlıkları TMDB kimliğiyle eşleştirir.
 
+Sürüm 1.0.3, çok parçalı adları, Latin alfabesi dışındaki orijinal adları ve gecikmeli yüklenen oynatıcı iframe adreslerini destekler. Katalog başlıkları ve yanlış eşleşme senaryoları için genişletilmiş regresyon testleri içerir.
+
 ## Test
 
 `node --test tests/hdfilmcehennemi.test.js`
